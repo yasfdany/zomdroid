@@ -3,10 +3,12 @@ package com.zomdroid;
 import android.annotation.SuppressLint;
 import android.content.pm.ActivityInfo;
 import android.graphics.PixelFormat;
+import android.hardware.input.InputManager;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.util.Log;
 import android.view.GestureDetector;
+import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
@@ -17,6 +19,7 @@ import android.view.WindowInsetsController;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 
+import com.zomdroid.input.GamepadInputHandler;
 import com.zomdroid.input.GLFWBinding;
 import com.zomdroid.input.InputNativeInterface;
 import com.zomdroid.databinding.ActivityGameBinding;
@@ -36,6 +39,7 @@ public class GameActivity extends AppCompatActivity {
     private Surface gameSurface;
     private static boolean isGameStarted = false;
     private GestureDetector gestureDetector;
+    private GamepadInputHandler gamepadInputHandler;
 
     @SuppressLint({"UnsafeDynamicallyLoadedCode", "ClickableViewAccessibility"})
     @Override
@@ -70,6 +74,11 @@ public class GameActivity extends AppCompatActivity {
         System.loadLibrary("fmodstudio");*/
 
         FMOD.init(this);
+
+        // Initialize gamepad input handler
+        InputManager inputManager = (InputManager) getSystemService(INPUT_SERVICE);
+        gamepadInputHandler = new GamepadInputHandler(inputManager);
+        gamepadInputHandler.start();
 
 /*        gestureDetector = new GestureDetector(this, new GestureDetector.OnGestureListener() {
             private boolean showPress = false;
@@ -203,5 +212,41 @@ public class GameActivity extends AppCompatActivity {
                 return false;
             }
         });
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (gamepadInputHandler != null && gamepadInputHandler.handleKeyEvent(event)) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (gamepadInputHandler != null && gamepadInputHandler.handleMotionEvent(event)) {
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Rescan for gamepads to handle mode changes (e.g., Xbox <-> NS mode on RG556)
+        if (gamepadInputHandler != null) {
+            gamepadInputHandler.rescanGamepads();
+            Log.d(LOG_TAG, "Gamepad rescan on resume. Connected gamepads: " 
+                    + gamepadInputHandler.getConnectedGamepadCount());
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (gamepadInputHandler != null) {
+            gamepadInputHandler.stop();
+            gamepadInputHandler = null;
+        }
     }
 }
